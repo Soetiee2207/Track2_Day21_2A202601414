@@ -1,0 +1,6 @@
+[core]
+    remote = labstore
+['remote "dummy"']
+    url = s3://dummy-bucket/dvc
+['remote "labstore"']
+    url = s3://track2-day21-2a202601414/dvc
