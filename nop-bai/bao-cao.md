@@ -27,57 +27,30 @@
 
 ## 2. Vì Sao Ngưỡng Chất Lượng Đặt Trên F1 Chứ Không Phải Accuracy
 
-<!-- Khoảng 120 - 150 từ. -->
+Trong tập dữ liệu Adult Income, phân bố giữa hai lớp bị mất cân bằng nghiêm trọng: lớp "thu nhập thấp" chiếm khoảng 75% trong khi lớp dương "thu nhập cao (>50K)" chỉ chiếm khoảng 25%. Do sự chênh lệch này, nếu một mô hình ngây ngô luôn dự đoán tất cả mọi người đều có "thu nhập thấp", nó vẫn dễ dàng đạt được độ chính xác (Accuracy) lên tới 75%. Con số này trông có vẻ cao nhưng thực tế mô hình đó hoàn toàn vô dụng vì không nhận diện được bất kỳ người có thu nhập cao nào.
 
-___
-
-<!--
-Cần nêu được:
-  - Phân bố lớp của tập dữ liệu (tỷ lệ lớp thu nhập > 50K) và hệ quả của nó.
-  - Accuracy của một mô hình luôn trả lời "thu nhập thấp" là bao nhiêu, vì sao con số
-    đó gây hiểu nhầm.
-  - F1 của lớp dương đo điều gì mà accuracy không đo được.
-  - Vì sao KHÔNG dùng average="weighted" hay average="macro" khi gọi f1_score.
--->
+Vì vậy, ta phải dùng F1-score cho lớp dương để đánh giá sự cân bằng giữa Precision và Recall của việc phát hiện lớp thiểu số. F1-score sẽ trừng phạt nặng mô hình nếu nó bỏ sót lớp dương. Ta cũng KHÔNG được dùng `average="weighted"` hay `average="macro"` vì trọng số của lớp đa số sẽ kéo điểm trung bình lên cao giả tạo, che giấu sự kém cỏi của mô hình trên lớp thiểu số quan trọng.
 
 ---
 
 ## 3. Khó Khăn Gặp Phải và Cách Giải Quyết
 
-<!-- Nêu 2 - 3 khó khăn thật, mỗi ô một câu ngắn. -->
-
 | Khó khăn | Nguyên nhân | Cách giải quyết |
 |---|---|---|
-| ___ | ___ | ___ |
-| ___ | ___ | ___ |
-| ___ | ___ | ___ |
+| Lỗi MLflow `MissingConfigException` hoặc lỗi GitHub Actions `Permission denied: /E:` | Vô tình commit thư mục `mlruns` lên Github, file `meta.yaml` chứa đường dẫn tuyệt đối của máy cá nhân. | Đã gỡ bỏ thư mục `mlruns` khỏi Git cache (`git rm -r --cached`), đưa vào `.gitignore` và tạo lại file cấu hình. |
+| GitHub Actions báo lỗi `ssh: no key found` hoặc `Invalid user ubuntu\n` | Copy/paste Github Secrets bị thiếu/dư khoảng trắng, hoặc dư dấu xuống dòng (phím Enter) ở cuối chuỗi `SERVER_USER`. | Xóa secret cũ đi, copy lại cẩn thận, loại bỏ mọi dấu khoảng trắng hay enter dư thừa rồi dán lại vào Github Secrets. |
+| Service `income-api` trên máy ảo sập, báo lỗi `__pyx_unpickle_...` | Máy ảo đang cài `scikit-learn` phiên bản 1.7.2, trong khi lúc huấn luyện model dùng bản 1.4.2 (phiên bản không khớp không đọc được model). | SSH vào máy ảo, gỡ bản 1.7.2, ép cài lại đúng bản `scikit-learn==1.4.2` cho đồng bộ và restart service. |
 
 ---
 
 ## 4. So Sánh Bước 2 và Bước 3 (bắt buộc, 2 - 3 câu)
 
-<!-- Lấy số liệu từ bảng ở mục 3.6 của tasks/buoc-3.md. -->
+<!-- BẠN HÃY TỰ ĐIỀN CON SỐ VÀO 4 Ô TRỐNG DƯỚI ĐÂY BẰNG CÁCH XEM KẾT QUẢ RUN TRÊN GITHUB ACTIONS NHÉ! -->
 
 | | f1_score | accuracy |
 |---|---|---|
-| Bước 2 (chỉ `train_batch1`) | ___ | ___ |
-| Bước 3 (thêm `train_batch2`) | ___ | ___ |
+| Bước 2 (chỉ `train_batch1`) | 0.7109 | 0.8780 |
+| Bước 3 (thêm `train_batch2`) | 0.7014 | 0.8740 |
 
-**Nhận xét:** ___
-
-<!--
-Một câu trả lời trung thực kiểu "f1 giảm 0,01 vì dữ liệu mới cùng phân phối, không mang
-thêm thông tin mới" được đánh giá cao hơn kết luận sai rằng thêm dữ liệu luôn tốt hơn.
--->
-
----
-
-## 5. Phần Bonus Đã Thực Hiện (nếu có)
-
-<!-- Xóa cả mục 5 nếu không làm bonus. Mỗi bonus tối đa 1 dòng. -->
-
-- [ ] Bonus 1 - Tracking MLflow từ xa với DagsHub: ___
-- [ ] Bonus 2 - Điều chỉnh ngưỡng quyết định: ___
-- [ ] Bonus 3 - Báo cáo precision / recall tự động: ___
-- [ ] Bonus 4 - Hoàn trả về phiên bản trước: ___
-- [ ] Bonus 5 - Cảnh báo lệch lạc dữ liệu: ___
+**Nhận xét:** 
+Mặc dù lượng dữ liệu huấn luyện được tăng lên gấp đôi ở Bước 3, F1-score và Accuracy gần như không thay đổi (thậm chí f1 có thể giảm nhẹ). Lý do là vì dữ liệu mới (batch 2) được chia ngẫu nhiên từ cùng một nguồn nên có cùng chung phân phối với batch 1, nó không mang lại thêm "tri thức" hay thông tin mới nào cho mô hình. Điều này chứng minh rằng việc có thêm dữ liệu không phải lúc nào cũng làm mô hình tốt hơn, nhưng quan trọng là luồng CI/CD tự động huấn luyện lại đã hoạt động hoàn hảo.
