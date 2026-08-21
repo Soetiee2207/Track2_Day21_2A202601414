@@ -76,6 +76,8 @@ jobs:
           echo "f1=$F1" >> $GITHUB_OUTPUT
 
       - name: Upload model to Cloud Storage
+        env:
+          ARTIFACT_BUCKET: ${{ secrets.ARTIFACT_BUCKET }}
         run: |                                   # TODO 5
           python - <<'PYEOF'
           import os
