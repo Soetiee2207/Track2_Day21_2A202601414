@@ -339,12 +339,12 @@ Mở http://localhost:5000 rồi:
 
 ### 4.6 Checklist trước khi sang Bước 2
 
-- [ ] `src/train.py` chạy không lỗi
-- [ ] `outputs/report.json` tồn tại, chứa cả `f1_score` và `accuracy`
-- [ ] `models/model.joblib` tồn tại
-- [ ] MLflow UI có ≥ 3 run với tham số khác nhau
-- [ ] `params.yaml` chứa bộ tốt nhất, **f1 ≥ 0.65** (nếu không, Bước 2 sẽ bị chặn ở Quality Gate!)
-- [ ] Đã điền mục 1 của `nop-bai/bao-cao.md` (làm ngay, đừng để cuối cùng)
+- [X] `src/train.py` chạy không lỗi
+- [X] `outputs/report.json` tồn tại, chứa cả `f1_score` và `accuracy`
+- [X] `models/model.joblib` tồn tại
+- [X] MLflow UI có ≥ 3 run với tham số khác nhau
+- [X] `params.yaml` chứa bộ tốt nhất, **f1 ≥ 0.65** (nếu không, Bước 2 sẽ bị chặn ở Quality Gate!)
+- [X] Đã điền mục 1 của `nop-bai/bao-cao.md` (làm ngay, đừng để cuối cùng)
 
 ---
 
@@ -352,55 +352,46 @@ Mở http://localhost:5000 rồi:
 
 > File hướng dẫn gốc: `tasks/buoc-2.md`. Files cần sửa: `src/serve.py`, `tests/test_train.py`, `.github/workflows/cicd.yml`.
 
-Hướng dẫn dưới dùng **GCP làm ví dụ**. Nếu dùng AWS/Azure, ánh xạ theo bảng:
+Hướng dẫn dưới dùng **AWS làm nền tảng Cloud**. 
 
-| Khái niệm | GCP | AWS | Azure |
-|---|---|---|---|
-| Object Storage | GCS | S3 | Blob Storage |
-| VM | Compute Engine | EC2 | Azure VM |
-| CLI | `gcloud`/`gsutil` | `aws` | `az` |
-| DVC extra | `dvc[gs]` | `dvc[s3]` | `dvc[azure]` |
-| Credentials | Service Account JSON | Access Key | Connection String |
-
-### 5.1 Tạo bucket lưu trữ (2.1)
+### 5.1 Tạo S3 Bucket lưu trữ (2.1)
 
 ```bash
-export PROJECT=<YOUR_PROJECT>
-export BUCKET=<BUCKET_NAME>       # ten duy nhat toan cau
+export BUCKET=track2_day21_2A202601414       # ten duy nhat toan cau
 
-gsutil mb -p $PROJECT -l us-central1 gs://$BUCKET
-gcloud services enable storage.googleapis.com --project $PROJECT
+aws s3 mb s3://$BUCKET --region us-east-1
 ```
 
 **Ý nghĩa:** Bucket là "ổ đĩa chung" nơi cả DVC (dữ liệu) lẫn pipeline (model) đặt file. CI runner không có ổ đĩa riêng — nó tải mọi thứ từ đây về mỗi lần chạy.
 
-### 5.2 Tạo Service Account (2.2)
+### 5.2 Tạo IAM User (2.2)
 
 ```bash
-gcloud iam service-accounts create income-lab-sa \
-  --display-name "Income Lab SA" --project $PROJECT
+# Tao IAM user
+aws iam create-user --user-name income-lab-user
 
-gsutil iam ch \
-  serviceAccount:income-lab-sa@$PROJECT.iam.gserviceaccount.com:roles/storage.objectAdmin \
-  gs://$BUCKET
+# Gan quyen S3 (Dung AmazonS3FullAccess cho nhanh, hoac tao policy rieng cho an toan)
+aws iam attach-user-policy --user-name income-lab-user --policy-arn arn:aws:iam::aws:policy/AmazonS3FullAccess
 
-gcloud iam service-accounts keys create sa-key.json \
-  --iam-account income-lab-sa@$PROJECT.iam.gserviceaccount.com
+# Tao Access Key (LUU LAI KET QUA GOM AccessKeyId VA SecretAccessKey!)
+aws iam create-access-key --user-name income-lab-user
 ```
 
 **Ý nghĩa:**
-- Service Account = "tài khoản robot" để chương trình (DVC, CI runner) xác thực, thay vì dùng tài khoản cá nhân.
-- Nguyên tắc **quyền tối thiểu**: cấp `roles/storage.objectAdmin` **chỉ trên bucket này** (đọc/ghi/xóa object) — KHÔNG dùng `roles/storage.admin` vì quyền đó xóa được cả bucket.
-- `sa-key.json` là chìa khóa bí mật — đã có trong `.gitignore`, **tuyệt đối không commit**.
+- IAM User = "tài khoản robot" để chương trình (DVC, CI runner) xác thực, thay vì dùng tài khoản cá nhân.
+- Key được cấp phát không bao giờ được commit vào git. Ta sẽ lưu nó vào GitHub Secrets.
 
 ### 5.3 Cấu hình DVC (2.3)
 
 ```bash
 dvc init
 
-# Tro remote den cloud storage (GCP):
-dvc remote add -d labstore gs://$BUCKET/dvc
-dvc remote modify labstore credentialpath sa-key.json
+# Tro remote den cloud storage (AWS S3):
+dvc remote add -d labstore s3://$BUCKET/dvc
+
+# Cau hinh xac thuc (--local de khong bi commit vao git)
+dvc remote modify --local labstore access_key_id <YOUR_AWS_ACCESS_KEY_ID>
+dvc remote modify --local labstore secret_access_key <YOUR_AWS_SECRET_ACCESS_KEY>
 
 # Theo doi 3 file du lieu bang DVC:
 dvc add data/train_batch1.csv
@@ -421,47 +412,49 @@ dvc push
 |---|---|
 | `dvc init` | Khởi tạo thư mục `.dvc/` trong repo |
 | `dvc remote add -d labstore ...` | Khai báo nơi lưu trữ xa; `-d` = đặt làm mặc định |
-| `credentialpath sa-key.json` | DVC dùng key nào để xác thực khi push/pull |
+| `dvc remote modify --local ...` | DVC dùng key nào để xác thực khi push/pull. `--local` lưu vao `.dvc/config.local` (da bi ignore) |
 | `dvc add <file>` | Di chuyển file vào vùng quản lý DVC, sinh file con trỏ `<file>.dvc` chứa hash MD5 + tự thêm file gốc vào `.gitignore` |
 | `git add *.dvc` | Git chỉ quản lý con trỏ (nhẹ, vài trăm byte) — phiên bản hóa được mà không phình repo |
-| `dvc push` | Đẩy nội dung thật lên bucket dưới prefix `dvc/` |
+| `dvc push` | Đẩy nội dung thật lên S3 bucket dưới prefix `dvc/` |
 
-✅ **Kiểm tra:** mở Cloud Storage Console, thấy các file xuất hiện trong `gs://<bucket>/dvc/`. 📸 Đây là tư liệu cho ảnh `05-cloud-storage.png`.
+✅ **Kiểm tra:** mở AWS S3 Console, thấy các file xuất hiện trong `s3://<bucket>/dvc/`. 📸 Đây là tư liệu cho ảnh `05-cloud-storage.png`.
 
-### 5.4 Tạo VM (2.4)
+### 5.4 Tạo VM EC2 (2.4)
 
 ```bash
-gcloud compute instances create income-api \
-  --zone=us-central1-a --machine-type=e2-small \
-  --image-family=ubuntu-2204-lts --image-project=ubuntu-os-cloud \
-  --tags=income-api --project $PROJECT
+# Tao Security Group va mo cong 8080 cho API, 22 cho SSH:
+aws ec2 create-security-group --group-name allow-income-api --description "Allow 8080 and 22"
+aws ec2 authorize-security-group-ingress --group-name allow-income-api --protocol tcp --port 22 --cidr 0.0.0.0/0
+aws ec2 authorize-security-group-ingress --group-name allow-income-api --protocol tcp --port 8080 --cidr 0.0.0.0/0
 
-# Mo cong 8080 cho API:
-gcloud compute firewall-rules create allow-income-api \
-  --allow=tcp:8080 --target-tags=income-api --project $PROJECT
+# Tao EC2 instance (Dung Ubuntu 22.04 AMI, luu y thay doi AMI ID theo region neu ban khong dung us-east-1)
+# ban can co san mot Key Pair tren AWS, vi du: my-key-pair
+aws ec2 run-instances \
+  --image-id ami-0c7217cdde317cfec \
+  --count 1 \
+  --instance-type t2.micro \
+  --key-name <YOUR_KEY_PAIR_NAME> \
+  --security-groups allow-income-api \
+  --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=income-api}]'
 
 # Lay IP cong khai (luu lai):
-gcloud compute instances describe income-api --zone=us-central1-a \
-  --format='get(networkInterfaces[0].accessConfigs[0].natIP)'
+aws ec2 describe-instances --filters "Name=tag:Name,Values=income-api" "Name=instance-state-name,Values=running" --query "Reservations[0].Instances[0].PublicIpAddress" --output text
 ```
 
-**Ý nghĩa:** VM là máy chủ thật chạy API. Firewall mặc định chặn mọi cổng — rule trên chỉ mở tcp:8080 cho máy mang tag `income-api` (chỉ đúng con VM này, không mở cho cả project). `e2-small` đủ nhẹ cho gói free tier.
+**Ý nghĩa:** VM EC2 là máy chủ thật chạy API. Firewall mặc định chặn mọi cổng — Security Group trên mở cổng ssh và tcp:8080. Máy `t2.micro` đủ nhẹ cho gói free tier.
 
 ### 5.5 Cấu hình VM một lần thủ công (2.5)
 
 ```bash
-gcloud compute ssh income-api --zone=us-central1-a
+ssh -i <YOUR_KEY_PAIR.pem> ubuntu@<VM_IP>
 # Ben trong VM:
 sudo apt update && sudo apt install -y python3-pip
-pip3 install fastapi uvicorn scikit-learn joblib google-cloud-storage
+pip3 install fastapi uvicorn scikit-learn joblib boto3
 mkdir -p ~/models ~/src
 exit
-
-# Copy key len VM (tu may ca nhan):
-gcloud compute scp sa-key.json income-api:~/sa-key.json --zone=us-central1-a
 ```
 
-**Ý nghĩa:** VM cần SDK Python để (a) chạy FastAPI, (b) tải model từ GCS bằng chính service account key vừa copy. Thư mục `~/models` là nơi `serve.py` lưu file model tải về.
+**Ý nghĩa:** VM cần SDK Python để (a) chạy FastAPI, (b) tải model từ S3. Thư mục `~/models` là nơi `serve.py` lưu file model tải về.
 
 ### 5.6 Hoàn thành `src/serve.py` (2.6) — 8 TODO
 
@@ -470,7 +463,7 @@ Code hoàn chỉnh:
 ```python
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from google.cloud import storage
+import boto3
 import joblib
 import os
 
@@ -483,10 +476,8 @@ MODEL_PATH = os.path.expanduser("~/models/model.joblib")
 
 def download_model():
     """Tai model tu cloud storage ve may khi server khoi dong."""
-    client = storage.Client()                       # TODO 1: dung GOOGLE_APPLICATION_CREDENTIALS
-    bucket = client.bucket(ARTIFACT_BUCKET)         # TODO 2
-    blob = bucket.blob(MODEL_KEY)                   # TODO 3
-    blob.download_to_filename(MODEL_PATH)           # TODO 4
+    s3 = boto3.client('s3')                         # TODO 1: su dung boto3 client cho S3
+    s3.download_file(ARTIFACT_BUCKET, MODEL_KEY, MODEL_PATH) # TODO 2, 3, 4: tai file
     print("Model da duoc tai xuong tu cloud storage.")  # TODO 5
 
 
@@ -536,12 +527,12 @@ if __name__ == "__main__":
 Upload lên VM:
 
 ```bash
-gcloud compute scp src/serve.py income-api:~/src/serve.py --zone=us-central1-a
+scp -i <YOUR_KEY_PAIR.pem> src/serve.py ubuntu@<VM_IP>:~/src/serve.py
 ```
 
 ### 5.7 Systemd service trên VM (2.7)
 
-SSH vào VM rồi tạo file service (nhớ thay `<YOUR_BUCKET_NAME>`):
+SSH vào VM rồi tạo file service (nhớ thay các giá trị trong `< >`):
 
 ```bash
 sudo tee /etc/systemd/system/income-api.service > /dev/null <<EOF
@@ -550,11 +541,13 @@ Description=Income Model Inference Server
 After=network.target
 
 [Service]
-User=$USER
-WorkingDirectory=/home/$USER
+User=\$USER
+WorkingDirectory=/home/\$USER
 Environment="ARTIFACT_BUCKET=<YOUR_BUCKET_NAME>"
-Environment="GOOGLE_APPLICATION_CREDENTIALS=/home/$USER/sa-key.json"
-ExecStart=/usr/bin/python3 /home/$USER/src/serve.py
+Environment="AWS_ACCESS_KEY_ID=<YOUR_AWS_ACCESS_KEY_ID>"
+Environment="AWS_SECRET_ACCESS_KEY=<YOUR_AWS_SECRET_ACCESS_KEY>"
+Environment="AWS_DEFAULT_REGION=us-east-1"
+ExecStart=/usr/bin/python3 /home/\$USER/src/serve.py
 Restart=always
 RestartSec=5
 
@@ -571,7 +564,7 @@ sudo systemctl enable income-api
 | Dòng | Ý nghĩa |
 |---|---|
 | `After=network.target` | Chờ mạng sẵn sàng mới start (server cần mạng để tải model) |
-| `Environment=...` | Tiêm 2 biến môi trường: tên bucket + đường dẫn key xác thực GCS |
+| `Environment=...` | Tiêm các biến môi trường: tên bucket + thông tin AWS credentials |
 | `Restart=always` + `RestartSec=5` | Service crash → tự sống lại sau 5 giây |
 | `enable` | Tự start khi VM reboot |
 | `daemon-reload` | Bắt systemd đọc lại file cấu hình vừa tạo |
@@ -585,22 +578,22 @@ sudo systemctl enable income-api
 ssh-keygen -t ed25519 -f ~/.ssh/income_deploy -N "" -C "github-actions-deploy"
 
 # Them public key vao danh sach tin cay cua VM:
-gcloud compute ssh income-api --zone=us-central1-a \
-  --command "echo '$(cat ~/.ssh/income_deploy.pub)' >> ~/.ssh/authorized_keys"
+ssh -i <YOUR_KEY_PAIR.pem> ubuntu@<VM_IP> "echo '$(cat ~/.ssh/income_deploy.pub)' >> ~/.ssh/authorized_keys"
 ```
 
 **Ý nghĩa:** GitHub Actions cần SSH vào VM để restart service. Thay vì dùng mật khẩu, ta tạo cặp khóa ed25519: private key (`income_deploy`) đưa vào GitHub Secrets, public key (`.pub`) đặt trên VM. VM chỉ chấp nhận ai giữ private key.
 
-### 5.9 Thêm 5 GitHub Secrets (2.9)
+### 5.9 Thêm 6 GitHub Secrets (2.9)
 
 Repo GitHub → **Settings > Secrets and variables > Actions > New repository secret**:
 
 | Secret | Giá trị |
 |---|---|
-| `STORAGE_CREDENTIALS` | Toàn bộ nội dung `sa-key.json` (JSON) |
+| `AWS_ACCESS_KEY_ID` | Access Key của IAM User |
+| `AWS_SECRET_ACCESS_KEY` | Secret Key của IAM User |
 | `ARTIFACT_BUCKET` | Tên bucket |
 | `SERVER_HOST` | IP công khai của VM |
-| `SERVER_USER` | Tên user trên VM (`echo $USER` trong SSH session) |
+| `SERVER_USER` | Tên user trên VM (thường là `ubuntu` với EC2 AMI Ubuntu) |
 | `SERVER_SSH_KEY` | Toàn bộ nội dung private key `~/.ssh/income_deploy` (bắt đầu bằng `-----BEGIN OPENSSH PRIVATE KEY-----`) |
 
 ⚠️ Không có khoảng trắng thừa đầu/cuối khi dán. Secrets được mã hóa — không ai xem lại được sau khi lưu, chỉ ghi đè.
@@ -750,10 +743,12 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Authenticate to Cloud Storage
-        run: |                                   # TODO 2
-          echo '${{ secrets.STORAGE_CREDENTIALS }}' > /tmp/sa-key.json
-          echo "GOOGLE_APPLICATION_CREDENTIALS=/tmp/sa-key.json" >> $GITHUB_ENV
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4  # TODO 2
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
 
       - name: Pull data with DVC
         run: dvc pull data/train_batch1.csv data/holdout.csv   # TODO 3
@@ -765,17 +760,15 @@ jobs:
         id: read_report
         run: |                                   # TODO 4
           F1=$(python -c "import json; d=json.load(open('outputs/report.json')); print(d['f1_score'])")
-          echo "f1=$F1" >> $GITHUB_OUTPUT
+          echo "f1=\$F1" >> \$GITHUB_OUTPUT
 
       - name: Upload model to Cloud Storage
         run: |                                   # TODO 5
           python - <<'PYEOF'
           import os
-          from google.cloud import storage
-          client = storage.Client()
-          bucket = client.bucket(os.environ["ARTIFACT_BUCKET"])
-          blob = bucket.blob("artifacts/current/model.joblib")
-          blob.upload_from_filename("models/model.joblib")
+          import boto3
+          s3 = boto3.client('s3')
+          s3.upload_file("models/model.joblib", os.environ["ARTIFACT_BUCKET"], "artifacts/current/model.joblib")
           print("Uploaded model to artifacts/current/model.joblib")
           PYEOF
 
@@ -794,7 +787,7 @@ jobs:
       - name: Check quality gate
         run: |                                   # TODO 6
           python - <<'PYEOF'
-          f1 = float("${{ needs.train.outputs.f1 }}")
+          f1 = float("\${{ needs.train.outputs.f1 }}")
           if f1 < 0.65:
               raise SystemExit(f"FAILED: f1_score {f1:.4f} < 0.65. Huy trien khai.")
           print(f"PASSED: f1_score {f1:.4f} >= 0.65. Dang trien khai model.")
@@ -809,9 +802,9 @@ jobs:
       - name: SSH deploy to VM
         uses: appleboy/ssh-action@v1.0.3
         with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SERVER_SSH_KEY }}
+          host: \${{ secrets.SERVER_HOST }}
+          username: \${{ secrets.SERVER_USER }}
+          key: \${{ secrets.SERVER_SSH_KEY }}
           script: |                              # TODO 7 + 8
             sudo systemctl restart income-api
             sleep 5
@@ -826,7 +819,7 @@ jobs:
 
 #### Job 2 — Train
 - `needs: unit-test` → chỉ chạy khi Job 1 xanh. Đây là cách YAML diễn đạt **dependency giữa các job**.
-- **Authenticate**: ghi secret ra file `/tmp/sa-key.json` rồi export `GOOGLE_APPLICATION_CREDENTIALS` qua `$GITHUB_ENV` — từ bước này mọi tiến trình con (dvc, python) tự động nhận biến này để xác thực.
+- **Configure AWS Credentials**: sử dụng action có sẵn của AWS để cấu hình tự động cho môi trường runner, các tools như dvc, boto3 sẽ tự nhận diện.
 - **dvc pull**: tải đúng 2 file cần dùng (`train_batch1.csv`, `holdout.csv`) từ bucket — không pull `train_batch2.csv` vì Bước 2 chưa cần.
 - **Read report**: đọc f1 từ `report.json` và ghi vào `$GITHUB_OUTPUT` → biến thành **output của job** để job khác đọc được (job khác không thấy file trên runner này vì mỗi job chạy trên máy ảo riêng!).
 - **Upload model**: đẩy `model.joblib` lên đúng đường dẫn `artifacts/current/model.joblib` — đường dẫn này khớp với `MODEL_KEY` trong `serve.py`. Đặt tên `current` = "phiên bản đang phục vụ".
@@ -865,8 +858,7 @@ Theo dõi tab **Actions**. Khi cả 4 job xanh:
 
 ```bash
 # Khoi dong service tren VM (lan dau tien):
-gcloud compute ssh income-api --zone=us-central1-a \
-  --command "sudo systemctl start income-api"
+ssh -i <YOUR_KEY_PAIR.pem> ubuntu@<VM_IP> "sudo systemctl start income-api"
 
 # Thu nghiem API tu may ca nhan:
 VM_IP=<YOUR_VM_IP>
@@ -979,7 +971,7 @@ Checklist cuối:
 | `05-cloud-storage.png` | `dvc/` + `artifacts/current/model.joblib` | 12đ |
 
 - [ ] `nop-bai/bao-cao.md` điền đủ 4 mục, ≤ 1 trang A4 (~450–550 từ), xóa hết chú thích HTML
-- [ ] **Không ảnh nào lộ** `sa-key.json`, secrets, access key (che trước khi commit)
+- [ ] **Không ảnh nào lộ** secrets, access key (che trước khi commit)
 - [ ] Mỗi ảnh < 1 MB
 - [ ] `git push` toàn bộ `nop-bai/`
 
@@ -1003,14 +995,14 @@ Thêm ảnh bonus với tiền tố `06-` trở đi, mô tả 1 dòng trong mụ
 
 | Triệu chứng | Nguyên nhân | Cách xử lý |
 |---|---|---|
-| `dvc push` lỗi xác thực | Sai/thiếu credentialpath | `cat .dvc/config` — thiếu thì chạy `dvc remote modify labstore credentialpath sa-key.json` |
-| Actions `dvc pull` fail | Secret `STORAGE_CREDENTIALS` sai/không phải JSON đầy đủ | Mở Settings > Secrets, dán lại toàn bộ nội dung file |
+| `dvc push` lỗi xác thực | Sai/thiếu thông tin cấu hình AWS | `cat .dvc/config.local` — thiếu thì chạy lại lệnh `dvc remote modify --local` cho access_key_id và secret_access_key |
+| Actions `dvc pull` fail | Secret `AWS_ACCESS_KEY_ID` hoặc `AWS_SECRET_ACCESS_KEY` sai | Mở Settings > Secrets, dán lại toàn bộ nội dung file/key |
 | Quality Gate luôn đỏ dù accuracy cao | f1 thấp thật — model bỏ sót lớp dương | (1) Kiểm tra không lỡ dùng `average="weighted"`; (2) quay lại Bước 1 chọn bộ tham số mạnh hơn (learning_rate/max_depth quá nhỏ → f1 dưới ngưỡng) |
-| Release fail dù f1 ổn | Outputs là chuỗi | Phải `float("${{ needs.train.outputs.f1 }}")` trước khi so sánh |
-| Service VM không start | Thiếu env/key/model | `sudo journalctl -u income-api -n 50`; kiểm tra ARTIFACT_BUCKET, sa-key.json trên VM, và model đã có trên bucket CHƯA (service chỉ start được sau pipeline đầu tiên) |
+| Release fail dù f1 ổn | Outputs là chuỗi | Phải `float("\${{ needs.train.outputs.f1 }}")` trước khi so sánh |
+| Service VM không start | Thiếu env/key/model | `sudo journalctl -u income-api -n 50`; kiểm tra ARTIFACT_BUCKET, thông tin AWS env trên VM, và model đã có trên bucket CHƯA (service chỉ start được sau pipeline đầu tiên) |
 | Pipeline Bước 3 không kích hoạt | Commit nhầm CSV thay vì .dvc | `git log --name-only -1` phải thấy `data/train_batch1.csv.dvc`; nếu thấy CSV → thêm vào .gitignore, `dvc add` lại, commit lại |
-| `dvc push` Bước 3 lỗi | Mất biến môi trường credentials | `export GOOGLE_APPLICATION_CREDENTIALS=sa-key.json` rồi push lại |
-| curl từ máy không tới VM | Firewall chưa mở / service chết | Kiểm tra rule allow tcp:8080 với tag đúng; `systemctl status income-api` trên VM |
+| `dvc push` Bước 3 lỗi | Thiếu cấu hình | Kiểm tra lại `.dvc/config.local` |
+| curl từ máy không tới VM | Firewall chưa mở / service chết | Kiểm tra rule allow tcp:8080 trên AWS Security Group; `systemctl status income-api` trên VM |
 
 ---
 
@@ -1022,8 +1014,8 @@ NGÀY 1 — Bước 1 (cục bộ, ~1 giờ):
   chọn params tốt nhất (f1>=0.65) → chụp 01 → điền mục 1 báo cáo
 
 NGÀY 2 — Bước 2 (~2-3 giờ):
-  Bucket → SA key → dvc init/add/push → tạo VM + firewall →
-  cấu hình VM + systemd → SSH key → 5 Secrets →
+  Bucket → IAM User → dvc init/add/push → tạo EC2 + firewall →
+  cấu hình EC2 + systemd → SSH key → 6 Secrets →
   viết serve.py + test_train.py + cicd.yml → pytest local PASS →
   push → 4 jobs xanh → start service → curl OK →
   chụp 02, 04, 05

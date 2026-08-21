@@ -1,0 +1,15 @@
+artifact_uri: file:///E:/26.AI-VIN/Track 02/Track2_Day21_2A202601414/mlruns/0/66ce5bbccc574ab69caec25324099a23/artifacts
+end_time: 1787332015135
+entry_point_name: ''
+experiment_id: '0'
+lifecycle_stage: active
+run_id: 66ce5bbccc574ab69caec25324099a23
+run_name: shivering-cow-894
+run_uuid: 66ce5bbccc574ab69caec25324099a23
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1787332011773
+status: 3
+tags: []
+user_id: nguye

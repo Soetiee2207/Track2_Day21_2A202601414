@@ -1,23 +1,11 @@
 # Báo Cáo Lab Day 21 - CI/CD cho AI Systems
-
-<!--
-HƯỚNG DẪN - đọc rồi XÓA TOÀN BỘ các khối chú thích này sau khi điền xong:
-
-  - Giới hạn: KHÔNG QUÁ 1 TRANG A4, tương đương khoảng 450 - 550 từ nội dung.
-  - Chỉ điền vào các chỗ ___ và các ô trong bảng. Không thêm mục mới.
-  - Viết bằng câu hoàn chỉnh, không gạch đầu dòng cụt lủn.
-  - Kiểm tra độ dài sau khi đã xóa hết chú thích:
-        wc -w nop-bai/bao-cao.md
-    và xem trước bản in bằng cách mở file trên GitHub rồi Ctrl+P / Cmd+P.
--->
-
 | | |
 |---|---|
-| Họ và tên | ___ |
-| MSSV | ___ |
+| Họ và tên | Nguyễn Nhật Minh |
+| MSSV | 2A202601414 |
 | Lớp / Khóa | K4 |
-| Repo GitHub | https://github.com/___/___ |
-| Ngày nộp | ___ |
+| Repo GitHub | https://github.com/Soetiee2207/Track2_Day21_2A202601414.git |
+| Ngày nộp | 21/08/2026 |
 
 ---
 
@@ -27,22 +15,14 @@ HƯỚNG DẪN - đọc rồi XÓA TOÀN BỘ các khối chú thích này sau k
 
 | Lần chạy | n_estimators | learning_rate | max_depth | f1_score | accuracy |
 |---|---|---|---|---|---|
-| 1 | ___ | ___ | ___ | ___ | ___ |
-| 2 | ___ | ___ | ___ | ___ | ___ |
-| 3 | ___ | ___ | ___ | ___ | ___ |
+| 1 | 100 | 0.1 | 3 | 0.71| 0.88 |
+| 2 | 50 | 0.05 | 2 | 0.7 | 0.88 |
+| 3 | 200 | 0.1 | 5 | 0.71 | 0.87 |
 
-**Bộ siêu tham số đã chọn:** `n_estimators=___`, `learning_rate=___`, `max_depth=___`.
+**Bộ siêu tham số đã chọn:** `n_estimators=100`, `learning_rate=0.1`, `max_depth=3`.
 
-**Lý do:** ___
-
-<!--
-Trả lời trong phần Lý do:
-  - Vì sao bộ này tốt hơn các bộ còn lại (dựa trên f1_score, không phải accuracy)?
-  - Lần chạy có accuracy cao nhất có trùng với lần có f1_score cao nhất không?
-    Nếu không, điều đó nói lên điều gì?
-  - Bạn quan sát thấy đánh đổi nào giữa n_estimators và learning_rate?
--->
-
+**Lý do:** 
+  Bộ siêu tham số được chọn là n_estimators=100, learning_rate=0.1, max_depth=3 vì đạt f1_score cao nhất 0.71, bằng với lần chạy thứ 3 và cao hơn lần chạy thứ 2 (0.70). Tuy lần chạy thứ 1 và thứ 2 đều có accuracy cao nhất là 0.88, nhưng accuracy không phải tiêu chí chính để lựa chọn mô hình. F1-score phản ánh tốt hơn sự cân bằng giữa precision và recall. Đáng chú ý, lần chạy thứ 3 có f1_score cũng đạt 0.71 nhưng accuracy chỉ đạt 0.87, cho thấy accuracy cao không nhất thiết đồng nghĩa với khả năng phân loại tốt hơn. Về sự đánh đổi, khi giảm learning_rate xuống 0.05 và n_estimators xuống 50, f1_score giảm nhẹ. Khi tăng n_estimators lên 200 với learning_rate 0.1, f1_score không cải thiện thêm so với 100 cây, trong khi accuracy giảm.
 ---
 
 ## 2. Vì Sao Ngưỡng Chất Lượng Đặt Trên F1 Chứ Không Phải Accuracy
